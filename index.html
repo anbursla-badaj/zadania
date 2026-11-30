@@ -49,7 +49,7 @@ try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",paintTh
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js. */
-const APP_VER = "14";
+const APP_VER = "15";
 /* ====== USTAWIENIA ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwWiTfDNK5m_Jd6GIONDZTjNj7K7La6FkXbETOHU1IB8cv8dgJFzz_49hYqMYh3teGVjg/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
 /* ======================== */
@@ -122,8 +122,7 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
 .chip.s-Zrobione{background:var(--ok);color:#fff}
 .chip.s-Anulowane{background:var(--soft);color:var(--muted)}
 .acts{display:flex;gap:8px;margin-top:8px}.acts .btn{flex:1}
-.panel{margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px;display:grid;gap:10px}
-.panel textarea{min-height:60px}
+#assignBox,#closeBox{margin-top:10px}#assignBox textarea,#closeBox textarea{min-height:60px}
 .closedbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:6px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--ok)}
 .closedbox.no{border-left-color:var(--muted)}.closedbox .cb{flex:1;min-width:180px;display:grid;gap:2px}.closedbox small{color:var(--muted);font-size:14px}
 .chip.pilne{background:var(--err);color:#fff}
@@ -238,8 +237,13 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
   #listView{display:block!important;position:sticky;top:110px;max-height:calc(100vh - 120px);overflow:auto;padding-right:4px}
   .side-empty{display:flex;align-items:center;justify-content:center;min-height:50vh;color:var(--muted);border:2px dashed var(--line);border-radius:8px;margin-top:16px}
   .back{display:none}
+  #setView .back,#formView .back{display:inline-flex}
+  .only-narrow{display:none}
   .modal{align-items:center}
   .sheet{border-radius:12px}
+}
+@media (max-width:999px){
+  .only-wide{display:none}
 }
 </style>
 </head>
@@ -363,7 +367,7 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
 
       <!-- Ustawienia -->
       <div id="setView" hidden>
-        <button class="btn ghost back" data-back>← Lista zadań</button>
+        <button class="btn ghost back" data-back><span class="only-narrow">← Lista zadań</span><span class="only-wide">✕ Zamknij ustawienia</span></button>
         <h2>Twoje konto</h2>
         <div class="panel">
           <div id="sMe"></div>
@@ -412,7 +416,8 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
             </div>
           </div>
         </div>
-        <p class="note" style="margin-top:24px">Zadania · wersja <span id="sVer"></span></p>
+        <button class="btn" data-back style="width:100%;margin-top:20px">Gotowe — wróć do zadań</button>
+        <p class="note" style="margin-top:16px">Zadania · wersja <span id="sVer"></span></p>
       </div>
     </section>
   </div>
@@ -571,7 +576,7 @@ function renderList(){if(!me)return;
   const so=$("#showOld");if(so)so.onclick=()=>busy(so,async()=>{showAll=true;await sync()})}
 $("#cards").onclick=e=>{const b=e.target.closest("[data-open]");if(b)openTask(b.dataset.open)};
 $("#newTask").onclick=()=>openForm(null);
-$("#who").onclick=()=>{showSide("set");renderSettings()};
+$("#who").onclick=()=>{if(side==="set"){if(!wide()&&history.state&&history.state.side)history.back();else showSide("");return}showSide("set");renderSettings()};
 
 /* ---------- widoki po prawej / na telefonie ---------- */
 function showSide(s){const was=side;side=s;
