@@ -49,7 +49,7 @@ try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",paintTh
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js. */
-const APP_VER = "11";
+const APP_VER = "12";
 /* ====== USTAWIENIA ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwWiTfDNK5m_Jd6GIONDZTjNj7K7La6FkXbETOHU1IB8cv8dgJFzz_49hYqMYh3teGVjg/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
 /* ======================== */
@@ -120,6 +120,12 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
 .chip.s-Nowe{background:var(--soft);color:var(--fg)}
 .chip.s-W{background:var(--accent);color:var(--accent-ink)}
 .chip.s-Zrobione{background:var(--ok);color:#fff}
+.chip.s-Anulowane{background:var(--soft);color:var(--muted)}
+.acts{display:flex;gap:8px;margin-top:8px}.acts .btn{flex:1}
+.panel{margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px;display:grid;gap:10px}
+.panel textarea{min-height:60px}
+.closedbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:6px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--ok)}
+.closedbox.no{border-left-color:var(--muted)}.closedbox .cb{flex:1;min-width:180px;display:grid;gap:2px}.closedbox small{color:var(--muted);font-size:14px}
 .chip.pilne{background:var(--err);color:#fff}
 .chip.mag{background:var(--soft);color:var(--muted)}
 .bar{height:4px;background:var(--soft);border-radius:2px;margin-top:8px;overflow:hidden}
@@ -244,7 +250,7 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
     <nav id="tabs" hidden>
       <button data-tab="mine">Dla mnie<b id="nMine">0</b></button>
       <button data-tab="all">Wszystkie<b id="nAll">0</b></button>
-      <button data-tab="done">Zrobione</button>
+      <button data-tab="done">Zamknięte</button>
     </nav>
   </div>
 </header>
@@ -281,8 +287,28 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
         <button class="btn ghost back" data-back>← Lista zadań</button>
         <div id="dHead"></div>
         <h2>Status</h2>
-        <div class="seg" id="dStatus">
-          <button data-st="Nowe">Nowe</button><button data-st="W trakcie">W trakcie</button><button data-st="Zrobione">Zrobione</button>
+        <div id="dOpenBox">
+          <div class="seg" id="dStatus">
+            <button data-st="Nowe">Nowe</button><button data-st="W trakcie">W trakcie</button>
+          </div>
+          <div class="acts">
+            <button class="btn" id="dAssign">👤 Przekaż</button>
+            <button class="btn primary" id="dClose">✓ Zamknij zadanie</button>
+          </div>
+        </div>
+        <div class="closedbox" id="dClosedBox" hidden></div>
+        <div class="panel" id="assignBox" hidden>
+          <span class="label">Przekaż zadanie</span>
+          <select id="aWho" aria-label="Komu przekazać"></select>
+          <textarea id="aNote" maxlength="2000" placeholder="Komentarz dla tej osoby (nie musisz)"></textarea>
+          <div class="row"><button class="btn primary" id="aGo">Przekaż</button><button class="btn" id="aCancel">Anuluj</button></div>
+        </div>
+        <div class="panel" id="closeBox" hidden>
+          <span class="label">Zamknij zadanie</span>
+          <div class="seg" id="cRes"><button data-res="Zrobione">✓ Wykonane</button><button data-res="Anulowane">✕ Bez wykonania</button></div>
+          <div class="note" id="cWarn" hidden></div>
+          <textarea id="cNote" maxlength="2000" placeholder="Komentarz, np. co zrobiono albo dlaczego bez wykonania (nie musisz)"></textarea>
+          <div class="row"><button class="btn primary" id="cGo">Zamknij</button><button class="btn" id="cCancel">Anuluj</button></div>
         </div>
 
         <h2>Pozycje <small id="dCount"></small></h2>
@@ -517,29 +543,31 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 
 /* ---------- lista ---------- */
 const isMine=t=>t.assignee===me.id||!t.assignee;
+// zamknięte = wykonane („Zrobione”) albo bez wykonania („Anulowane”)
+const isClosed=t=>t.status==="Zrobione"||t.status==="Anulowane";
 const progress=t=>{const l=items.filter(i=>i.task===t.id);return[l.filter(i=>i.done).length,l.length]};
 function setTab(t){tab=t;ls.set("zad_tab",t);document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===t));renderList()}
 $("#tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(b){setTab(b.dataset.tab);if(!wide()&&side)showSide("")}};
 $("#q").oninput=renderList;
 function listTasks(){const q=$("#q").value.trim().toLowerCase();
-  let l=tasks.filter(t=>tab==="done"?t.status==="Zrobione":t.status!=="Zrobione"&&(tab==="all"||isMine(t)));
+  let l=tasks.filter(t=>tab==="done"?isClosed(t):!isClosed(t)&&(tab==="all"||isMine(t)));
   if(q)l=l.filter(t=>[t.title,t.desc,t.pp,"#"+t.nr,uName(t.assignee),t.by].join(" ").toLowerCase().includes(q)||items.some(i=>i.task===t.id&&i.text.toLowerCase().includes(q)));
   if(tab==="done")return l.sort((a,b)=>b.closed.localeCompare(a.closed));
   return l.sort((a,b)=>(b.urgent-a.urgent)||((a.due||"9999")<(b.due||"9999")?-1:(a.due||"9999")>(b.due||"9999")?1:0)||(b.nr-a.nr))}
 function renderList(){if(!me)return;
-  const open=tasks.filter(t=>t.status!=="Zrobione");
+  const open=tasks.filter(t=>!isClosed(t));
   $("#nMine").textContent=open.filter(isMine).length;$("#nAll").textContent=open.length;
   const l=listTasks(),td=today();
-  $("#cards").innerHTML=l.length?l.map(t=>{const[d,n]=progress(t),late=t.due&&t.due<td&&t.status!=="Zrobione";
+  $("#cards").innerHTML=l.length?l.map(t=>{const[d,n]=progress(t),late=t.due&&t.due<td&&!isClosed(t);
     const st=t.status==="W trakcie"?"W":t.status;
-    return`<button class="card${t.urgent&&t.status!=="Zrobione"?" urgent":""}${t.id===cur&&side==="task"?" sel":""}" data-open="${esc(t.id)}">
+    return`<button class="card${t.urgent&&!isClosed(t)?" urgent":""}${t.id===cur&&side==="task"?" sel":""}" data-open="${esc(t.id)}">
       <div class="t1"><div class="title"><span class="nr">#${t.nr}</span>${esc(t.title)}</div><span class="chip s-${st}">${esc(t.status)}</span></div>
-      <div class="meta">${t.urgent&&t.status!=="Zrobione"?'<span class="late">PILNE</span>':""}<span>👤 ${esc(uName(t.assignee)||"dla wszystkich")}</span>
+      <div class="meta">${t.urgent&&!isClosed(t)?'<span class="late">PILNE</span>':""}<span>👤 ${esc(uName(t.assignee)||"dla wszystkich")}</span>
       ${t.due?`<span class="${late?"late":""}">📅 ${late?"po terminie · ":""}${fmtDay(t.due)}</span>`:""}${t.pp&&!t.title.includes("PP "+t.pp)?`<span>PP ${esc(t.pp)}</span>`:""}
       ${n?`<span>☑ ${d}/${n}</span>`:""}${pCount[t.id]?`<span>📷 ${pCount[t.id]}</span>`:""}${cCount[t.id]?`<span>💬 ${cCount[t.id]}</span>`:""}
-      ${tab==="done"&&t.closed?`<span>✓ ${when(t.closed)}</span>`:""}</div>
+      ${tab==="done"&&t.closed?`<span>${t.status==="Anulowane"?"✕ bez wykonania · ":"✓ "}${t.closedBy?esc(t.closedBy)+" · ":""}${when(t.closed)}</span>`:""}</div>
       ${n?`<div class="bar"><i style="width:${Math.round(d/n*100)}%"></i></div>`:""}</button>`}).join("")
-    :`<div class="empty">${$("#q").value.trim()?"Nic nie znaleziono.":tab==="done"?"Brak zakończonych zadań.":"Brak zadań. Dodaj pierwsze!"}</div>`;
+    :`<div class="empty">${$("#q").value.trim()?"Nic nie znaleziono.":tab==="done"?"Brak zamkniętych zadań.":"Brak zadań. Dodaj pierwsze!"}</div>`;
   $("#moreDone").innerHTML=tab==="done"&&hidden&&!showAll?`<button class="btn" style="width:100%;margin-top:10px" id="showOld">Pokaż starsze (${hidden})</button>`:"";
   const so=$("#showOld");if(so)so.onclick=()=>busy(so,async()=>{showAll=true;await sync()})}
 $("#cards").onclick=e=>{const b=e.target.closest("[data-open]");if(b)openTask(b.dataset.open)};
@@ -587,12 +615,12 @@ $("#fSave").onclick=()=>busy($("#fSave"),async()=>{
 function openTask(id,keepHist){cur=id;
   if(keepHist&&!wide()){side="task";["#formView","#setView"].forEach(s=>$(s).hidden=true);$("#taskView").hidden=false;$("#sideEmpty").hidden=true;$("#listView").hidden=true;scrollTo(0,0);renderList()}
   else showSide("task");
-  if(cur!==openTask.last){$("#newItem").value="";$("#newComment").value=""}openTask.last=cur;
+  if(cur!==openTask.last){$("#newItem").value="";$("#newComment").value="";$("#assignBox").hidden=$("#closeBox").hidden=true;$("#aNote").value=$("#cNote").value=""}openTask.last=cur;
   itemEdit=itemDel=null;delAsk=false;
   renderTask();loadDetail(id);if(magOn)loadMag()}
 async function loadDetail(id){try{const j=await api("detail",{task:id});det[id]=j;if(cur===id){renderPhotos();renderComments()}}catch(e){if(cur===id)$("#dComments").innerHTML=`<div class="msg">${esc(e.message)}</div>`}}
 function renderTask(fromSync){const t=curTask();if(!t)return;
-  const late=t.due&&t.due<today()&&t.status!=="Zrobione";
+  const late=t.due&&t.due<today()&&!isClosed(t);
   $("#dHead").innerHTML=`<div class="row" style="justify-content:space-between;margin-top:10px">
       <div class="row"><span class="label">Zadanie #${t.nr}</span>${t.urgent?'<span class="chip pilne">Pilne</span>':""}</div>
       <button class="btn sm" id="dEdit">✎ Edytuj</button></div>
@@ -601,24 +629,48 @@ function renderTask(fromSync){const t=curTask();if(!t)return;
       ${t.due?`<dt>Termin</dt><dd${late?' style="color:var(--err)"':""}>${fmtDay(t.due)}${late?" — po terminie":""}</dd>`:""}
       ${t.pp?`<dt>Numer PP</dt><dd>${esc(t.pp)}</dd>`:""}
       <dt>Dodał(a)</dt><dd>${esc(t.by)} · ${when(t.created)}</dd>
-      ${t.closed?`<dt>Zakończono</dt><dd>${when(t.closed)}</dd>`:""}</dl>
+      </dl>
     ${t.desc?`<div class="desc">${esc(t.desc)}</div>`:""}`;
   $("#dEdit").onclick=()=>openForm(t.id);
   document.querySelectorAll("#dStatus button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.st===t.status));
+  const closed=isClosed(t),cb=$("#dClosedBox");$("#dOpenBox").hidden=closed;cb.hidden=!closed;
+  if(closed){$("#assignBox").hidden=$("#closeBox").hidden=true;const ok=t.status==="Zrobione";cb.className="closedbox"+(ok?"":" no");
+    cb.innerHTML=`<div class="cb"><b>${ok?"✓ Zamknięte — wykonane":"✕ Zamknięte bez wykonania"}</b><small>${t.closedBy?esc(t.closedBy)+" · ":""}${t.closed?when(t.closed):""}</small></div><button class="btn" id="dReopen">↺ Otwórz ponownie</button>`;
+    $("#dReopen").onclick=e=>reopenTask(t,e.currentTarget)}
   $("#magNote").hidden=magOn;$("#addMag").disabled=!magOn;$("#scanBtn").disabled=!magOn;
   if(!(fromSync&&itemEdit))renderItems();renderPhotos();renderComments();renderDelete()}
-$("#dStatus").onclick=async e=>{const b=e.target.closest("[data-st]"),t=curTask();if(!b||!t||t.status===b.dataset.st)return;
-  const st=b.dataset.st,[d,n]=progress(t);
-  if(st==="Zrobione"&&n&&d<n&&!confirmBar("Nie wszystkie pozycje są odhaczone. Zakończyć mimo to?",()=>setStatus(t,st)))return;
-  if(st!=="Zrobione"||!n||d===n)setStatus(t,st)};
+$("#dStatus").onclick=e=>{const b=e.target.closest("[data-st]"),t=curTask();if(!b||!t||t.status===b.dataset.st)return;setStatus(t,b.dataset.st)};
+/* przekazanie zadania innej osobie */
+$("#dAssign").onclick=()=>{const t=curTask(),box=$("#assignBox");if(!t)return;$("#closeBox").hidden=true;if(!box.hidden){box.hidden=true;return}
+  $("#aWho").innerHTML='<option value="" disabled selected>Komu przekazać? Wybierz osobę…</option>'
+    +users.filter(u=>u.active).map(u=>`<option value="${esc(u.id)}"${u.id===t.assignee?" disabled":""}>${esc(u.name)}${u.id===me.id?" (ja)":""}${u.id===t.assignee?" — ma to teraz":""}</option>`).join("")
+    +(t.assignee?'<option value="*">Dla wszystkich</option>':"");
+  box.hidden=false;box.scrollIntoView({block:"nearest",behavior:"smooth"})};
+$("#aCancel").onclick=()=>{$("#assignBox").hidden=true};
+$("#aGo").onclick=e=>{const t=curTask(),v=$("#aWho").value;if(!t)return;if(!v)return toast("Wybierz osobę z listy",true);
+  busy(e.currentTarget,async()=>{try{const j=await api("assignTask",{id:t.id,assignee:v==="*"?"":v,note:$("#aNote").value});
+    Object.assign(t,j.task);$("#aNote").value="";$("#assignBox").hidden=true;renderTask();renderList();
+    toast(t.assignee?"Przekazano: "+uName(t.assignee):"Zadanie jest teraz dla wszystkich");loadDetail(t.id)}catch(er){toast(er.message,true)}})};
+/* zamknięcie zadania: wykonane albo bez wykonania */
+let closeRes="Zrobione";
+function setCloseRes(r){closeRes=r;const t=curTask();if(!t)return;document.querySelectorAll("#cRes button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.res===r));
+  const[d,n]=progress(t),mag=items.filter(i=>i.task===t.id&&i.type==="mag"&&i.done).length,w=$("#cWarn");
+  w.textContent=r==="Zrobione"?(n&&d<n?`Odhaczono ${d} z ${n} pozycji — możesz zamknąć mimo to.`:"")
+    :(mag?`Uwaga: ${mag} ${mag===1?"pozycja z magazynu jest już wydana":"pozycje z magazynu są już wydane"}. Jeśli trzeba to cofnąć, odznacz je przed zamknięciem.`:"");
+  w.hidden=!w.textContent;$("#cGo").textContent=r==="Zrobione"?"Zamknij — wykonane":"Zamknij bez wykonania"}
+$("#dClose").onclick=()=>{const t=curTask(),box=$("#closeBox");if(!t)return;$("#assignBox").hidden=true;if(!box.hidden){box.hidden=true;return}
+  setCloseRes("Zrobione");box.hidden=false;box.scrollIntoView({block:"nearest",behavior:"smooth"})};
+$("#cRes").onclick=e=>{const b=e.target.closest("[data-res]");if(b)setCloseRes(b.dataset.res)};
+$("#cCancel").onclick=()=>{$("#closeBox").hidden=true};
+$("#cGo").onclick=e=>{const t=curTask(),st=closeRes;if(!t)return;
+  busy(e.currentTarget,async()=>{try{const j=await api("setStatus",{id:t.id,status:st,note:$("#cNote").value});
+    Object.assign(t,j.task);$("#cNote").value="";$("#closeBox").hidden=true;renderTask();renderList();
+    toast(st==="Zrobione"?"Zadanie zamknięte ✓":"Zadanie zamknięte bez wykonania");loadDetail(t.id)}catch(er){toast(er.message,true)}})};
+function reopenTask(t,btn){const st=progress(t)[0]?"W trakcie":"Nowe";
+  busy(btn,async()=>{try{const j=await api("setStatus",{id:t.id,status:st});Object.assign(t,j.task);renderTask();renderList();toast("Zadanie otwarte ponownie");loadDetail(t.id)}catch(er){toast(er.message,true)}})}
 async function setStatus(t,st){const old=t.status;t.status=st;renderTask();renderList();
   try{const j=await api("setStatus",{id:t.id,status:st});Object.assign(t,j.task);renderTask();renderList();toast("Status: "+st);if(det[t.id])loadDetail(t.id)}
   catch(e){t.status=old;renderTask();renderList();toast(e.message,true)}}
-// pasek potwierdzenia pod statusem
-function confirmBar(text,yes){const box=document.createElement("div");box.className="confirm";box.style.marginTop="8px";
-  box.innerHTML=`<span>${esc(text)}</span><button class="btn sm primary">Tak</button><button class="btn sm">Nie</button>`;
-  const old=$("#dStatus").nextElementSibling;if(old&&old.classList.contains("confirm"))old.remove();
-  $("#dStatus").after(box);const[b1,b2]=box.querySelectorAll("button");b1.onclick=()=>{box.remove();yes()};b2.onclick=()=>box.remove();return false}
 
 /* pozycje */
 let itemEdit=null,itemDel=null;
@@ -820,7 +872,7 @@ async function onScan(code){const t=curTask();if(!t)return;scanBusy=true;if(navi
 /* ---------- podpowiedzi numerów PP ---------- */
 // lista PP (dodawana ręcznie w ustawieniach lub z podpowiedzi) + ostatnio używane w zadaniach
 function ppData(){const open=new Map(),recent=new Map(),seen=(pp,ts)=>{if(!recent.has(pp)||recent.get(pp)<ts)recent.set(pp,ts||"")};
-  tasks.forEach(t=>{if(!t.pp)return;if(t.status!=="Zrobione")open.set(t.pp,(open.get(t.pp)||0)+1);seen(t.pp,t.updated||t.created)});
+  tasks.forEach(t=>{if(!t.pp)return;if(!isClosed(t))open.set(t.pp,(open.get(t.pp)||0)+1);seen(t.pp,t.updated||t.created)});
   items.forEach(i=>{if(i.pp)seen(i.pp,i.doneAt)});
   const inList=new Set(pps.map(p=>p.pp.toLowerCase()));
   const list=[...pps].sort((a,b)=>(recent.get(b.pp)||"").localeCompare(recent.get(a.pp)||"")||a.pp.localeCompare(b.pp,"pl",{numeric:true}))

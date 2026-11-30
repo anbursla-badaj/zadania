@@ -3,7 +3,8 @@
  *
  * Arkusze tworzą się same przy pierwszym użyciu:
  *   Użytkownicy: ID | Imię | Hasło (skrót, nie samo hasło) | Rola (Administrator / Użytkownik) | Aktywny | Utworzono
- *   Zadania:     ID | Nr | Tytuł | Opis | Status | Przypisane | Termin | Pilne | PP | Utworzył | Utworzono | Zmieniono | Zakończono
+ *   Zadania:     ID | Nr | Tytuł | Opis | Status | Przypisane | Termin | Pilne | PP | Utworzył | Utworzono | Zmieniono | Zakończono | Zamknął
+ *                Status: Nowe / W trakcie / Zrobione (zamknięte — wykonane) / Anulowane (zamknięte bez wykonania)
  *   Pozycje:     ID | Zadanie | Typ | Tekst | Kod | Ilość | PP | Zrobione | Kto | Kiedy | Wpis magazynu | Kolejność
  *   Zdjęcia:     ID | Zadanie | Plik | Rodzaj | Kto | Kiedy | Miniatura
  *   Komentarze:  ID | Zadanie | Kto | Kiedy | Tekst | System
@@ -21,16 +22,18 @@
  * Każdy zmienia swoje imię i hasło. Konta innych osób (dodawanie, hasło, wyłączanie, usuwanie,
  * nadawanie administratora) zmienia tylko administrator. Pierwsze konto jest administratorem.
  */
-const VER = '6';
+const VER = '7';
 const MAX_FAILS_NAME = 8, MAX_FAILS_ALL = 40, LOCK_MIN = 10;
-const STATUSES = ['Nowe', 'W trakcie', 'Zrobione'];
+const STATUSES = ['Nowe', 'W trakcie', 'Zrobione', 'Anulowane'];
+// zamknięte = wykonane („Zrobione”) albo zamknięte bez wykonania („Anulowane”)
+const isClosed = st => String(st) === 'Zrobione' || String(st) === 'Anulowane';
 const PROPS = PropertiesService.getScriptProperties();
 
 const T = {
   users:    { name: 'Użytkownicy', head: ['ID', 'Imię', 'Hasło', 'Rola', 'Aktywny', 'Utworzono'],
               f: ['id', 'name', 'pin', 'role', 'active', 'created'], text: [1, 2, 3] },
-  tasks:    { name: 'Zadania', head: ['ID', 'Nr', 'Tytuł', 'Opis', 'Status', 'Przypisane', 'Termin', 'Pilne', 'PP', 'Utworzył', 'Utworzono', 'Zmieniono', 'Zakończono'],
-              f: ['id', 'nr', 'title', 'desc', 'status', 'assignee', 'due', 'urgent', 'pp', 'by', 'created', 'updated', 'closed'], text: [1, 3, 4, 6, 7, 9] },
+  tasks:    { name: 'Zadania', head: ['ID', 'Nr', 'Tytuł', 'Opis', 'Status', 'Przypisane', 'Termin', 'Pilne', 'PP', 'Utworzył', 'Utworzono', 'Zmieniono', 'Zakończono', 'Zamknął'],
+              f: ['id', 'nr', 'title', 'desc', 'status', 'assignee', 'due', 'urgent', 'pp', 'by', 'created', 'updated', 'closed', 'closedBy'], text: [1, 3, 4, 6, 7, 9, 14] },
   items:    { name: 'Pozycje', head: ['ID', 'Zadanie', 'Typ', 'Tekst', 'Kod', 'Ilość', 'PP', 'Zrobione', 'Kto', 'Kiedy', 'Wpis magazynu', 'Kolejność'],
               f: ['id', 'task', 'type', 'text', 'code', 'qty', 'pp', 'done', 'doneBy', 'doneAt', 'entry', 'order'], text: [1, 2, 4, 5, 7, 11] },
   photos:   { name: 'Zdjęcia', head: ['ID', 'Zadanie', 'Plik', 'Rodzaj', 'Kto', 'Kiedy', 'Miniatura'],
@@ -73,6 +76,7 @@ function route(b) {
     switch (a) {
       case 'saveTask': return saveTask(b, me);
       case 'setStatus': return setStatus(b, me);
+      case 'assignTask': return assignTask(b, me);
       case 'deleteTask': return deleteTask(b, me);
       case 'addItems': return addItems(b, me);
       case 'editItem': return editItem(b, me);
@@ -105,6 +109,7 @@ function locked(fn) {
 
 /* ---------- arkusze ---------- */
 
+const CHECKED = {};
 function sheet(key) {
   const t = T[key], ss = SpreadsheetApp.getActive();
   let s = ss.getSheetByName(t.name);
@@ -113,7 +118,15 @@ function sheet(key) {
     s.getRange(1, 1, 1, t.head.length).setValues([t.head]).setFontWeight('bold');
     s.setFrozenRows(1);
     t.text.forEach(c => { const L = String.fromCharCode(64 + c); s.getRange(L + ':' + L).setNumberFormat('@'); });
+  } else if (!CHECKED[key]) {
+    // nowa wersja dodała kolumny na końcu — dopisz ich nagłówki w istniejącym arkuszu
+    const have = s.getLastColumn();
+    if (have > 0 && have < t.head.length) {
+      s.getRange(1, have + 1, 1, t.head.length - have).setValues([t.head.slice(have)]).setFontWeight('bold');
+      t.text.filter(c => c > have).forEach(c => { const L = String.fromCharCode(64 + c); s.getRange(L + ':' + L).setNumberFormat('@'); });
+    }
   }
+  CHECKED[key] = true;
   return s;
 }
 
@@ -223,7 +236,7 @@ function pubUser(u) { return { id: u.id, name: String(u.name), role: String(u.ro
 function pubTask(t) {
   return { id: t.id, nr: Number(t.nr) || 0, title: String(t.title), desc: String(t.desc), status: String(t.status) || 'Nowe',
     assignee: String(t.assignee || ''), due: day(t.due), urgent: on(t.urgent), pp: String(t.pp || ''), by: String(t.by),
-    created: fmt(t.created), updated: fmt(t.updated), closed: fmt(t.closed) };
+    created: fmt(t.created), updated: fmt(t.updated), closed: fmt(t.closed), closedBy: String(t.closedBy || '') };
 }
 function pubItem(i) {
   return { id: i.id, task: String(i.task), type: String(i.type) === 'mag' ? 'mag' : 'txt', text: String(i.text), code: String(i.code || ''),
@@ -235,7 +248,7 @@ function sync(b, me) {
   const cutoff = b.all ? 0 : Date.now() - 60 * 864e5;
   let hidden = 0;
   const tasks = read('tasks').filter(t => {
-    const keep = String(t.status) !== 'Zrobione' || !(t.closed instanceof Date) || t.closed.getTime() >= cutoff;
+    const keep = !isClosed(t.status) || !(t.closed instanceof Date) || t.closed.getTime() >= cutoff;
     if (!keep) hidden++;
     return keep;
   });
@@ -301,14 +314,37 @@ function saveTask(b, me) {
   return { ok: true, task: pubTask(o) };
 }
 
+function note(taskId, me, text) {
+  if (text) append('comments', { id: uid('k'), task: taskId, by: String(me.name), at: new Date(), text: text, sys: false });
+}
+
+// status, zamknięcie (Zrobione = wykonane, Anulowane = bez wykonania) i ponowne otwarcie; opcjonalny komentarz
 function setStatus(b, me) {
   const st = String(b.status);
   if (STATUSES.indexOf(st) < 0) throw new Error('Zły status');
-  const o = find('tasks', b.id);
-  if (String(o.status) === st) return { ok: true, task: pubTask(o) };
-  o.status = st; o.updated = new Date(); o.closed = st === 'Zrobione' ? new Date() : '';
+  const o = find('tasks', b.id), text = cleanText(b.note, 2000);
+  if (String(o.status) === st) { note(o.id, me, text); return { ok: true, task: pubTask(o) }; }
+  const was = isClosed(o.status);
+  o.status = st; o.updated = new Date();
+  if (isClosed(st)) { o.closed = new Date(); o.closedBy = String(me.name); } else { o.closed = ''; o.closedBy = ''; }
   write('tasks', o);
-  sys(o.id, me, 'zmienił(a) status na: ' + st);
+  sys(o.id, me, isClosed(st) ? 'zamknął(-ęła) zadanie: ' + (st === 'Zrobione' ? 'wykonane' : 'bez wykonania')
+    : was ? 'otworzył(a) zadanie ponownie' : 'zmienił(a) status na: ' + st);
+  note(o.id, me, text);
+  return { ok: true, task: pubTask(o) };
+}
+
+// przekazanie zadania innej osobie (albo „dla wszystkich”), z opcjonalnym komentarzem
+function assignTask(b, me) {
+  const o = find('tasks', b.id), users = read('users'), text = cleanText(b.note, 2000);
+  const a = String(b.assignee || '');
+  if (a && !users.some(u => u.id === a && on(u.active))) throw new Error('Tej osoby nie ma albo ma wyłączone konto');
+  if (String(o.assignee || '') !== a) {
+    o.assignee = a; o.updated = new Date();
+    write('tasks', o);
+    sys(o.id, me, a ? 'przekazał(a) zadanie do: ' + userName(a, users) : 'przekazał(a) zadanie: dla wszystkich');
+  }
+  note(o.id, me, text);
   return { ok: true, task: pubTask(o) };
 }
 
