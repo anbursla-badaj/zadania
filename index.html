@@ -49,7 +49,7 @@ try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",paintTh
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js. */
-const APP_VER = "12";
+const APP_VER = "13";
 /* ====== USTAWIENIA ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwWiTfDNK5m_Jd6GIONDZTjNj7K7La6FkXbETOHU1IB8cv8dgJFzz_49hYqMYh3teGVjg/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
 /* ======================== */
@@ -293,7 +293,7 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
           </div>
           <div class="acts">
             <button class="btn" id="dAssign">👤 Przekaż</button>
-            <button class="btn primary" id="dClose">✓ Zamknij zadanie</button>
+            <button class="btn primary" id="dClose">✓ Wykonaj</button>
           </div>
         </div>
         <div class="closedbox" id="dClosedBox" hidden></div>
@@ -304,11 +304,11 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
           <div class="row"><button class="btn primary" id="aGo">Przekaż</button><button class="btn" id="aCancel">Anuluj</button></div>
         </div>
         <div class="panel" id="closeBox" hidden>
-          <span class="label">Zamknij zadanie</span>
-          <div class="seg" id="cRes"><button data-res="Zrobione">✓ Wykonane</button><button data-res="Anulowane">✕ Bez wykonania</button></div>
+          <span class="label" id="cTitle">Wykonaj zadanie</span>
           <div class="note" id="cWarn" hidden></div>
-          <textarea id="cNote" maxlength="2000" placeholder="Komentarz, np. co zrobiono albo dlaczego bez wykonania (nie musisz)"></textarea>
-          <div class="row"><button class="btn primary" id="cGo">Zamknij</button><button class="btn" id="cCancel">Anuluj</button></div>
+          <textarea id="cNote" maxlength="2000" placeholder="Co zrobiono? (nie musisz)"></textarea>
+          <div class="row"><button class="btn primary" id="cGo">✓ Wykonane</button><button class="btn" id="cCancel">Anuluj</button></div>
+          <button class="btn ghost sm" id="cSwitch" style="justify-self:start">✕ Zamknij bez wykonania</button>
         </div>
 
         <h2>Pozycje <small id="dCount"></small></h2>
@@ -635,7 +635,7 @@ function renderTask(fromSync){const t=curTask();if(!t)return;
   document.querySelectorAll("#dStatus button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.st===t.status));
   const closed=isClosed(t),cb=$("#dClosedBox");$("#dOpenBox").hidden=closed;cb.hidden=!closed;
   if(closed){$("#assignBox").hidden=$("#closeBox").hidden=true;const ok=t.status==="Zrobione";cb.className="closedbox"+(ok?"":" no");
-    cb.innerHTML=`<div class="cb"><b>${ok?"✓ Zamknięte — wykonane":"✕ Zamknięte bez wykonania"}</b><small>${t.closedBy?esc(t.closedBy)+" · ":""}${t.closed?when(t.closed):""}</small></div><button class="btn" id="dReopen">↺ Otwórz ponownie</button>`;
+    cb.innerHTML=`<div class="cb"><b>${ok?"✓ Wykonane":"✕ Zamknięte bez wykonania"}</b><small>${t.closedBy?esc(t.closedBy)+" · ":""}${t.closed?when(t.closed):""}</small></div><button class="btn" id="dReopen">↺ Otwórz ponownie</button>`;
     $("#dReopen").onclick=e=>reopenTask(t,e.currentTarget)}
   $("#magNote").hidden=magOn;$("#addMag").disabled=!magOn;$("#scanBtn").disabled=!magOn;
   if(!(fromSync&&itemEdit))renderItems();renderPhotos();renderComments();renderDelete()}
@@ -653,19 +653,21 @@ $("#aGo").onclick=e=>{const t=curTask(),v=$("#aWho").value;if(!t)return;if(!v)re
     toast(t.assignee?"Przekazano: "+uName(t.assignee):"Zadanie jest teraz dla wszystkich");loadDetail(t.id)}catch(er){toast(er.message,true)}})};
 /* zamknięcie zadania: wykonane albo bez wykonania */
 let closeRes="Zrobione";
-function setCloseRes(r){closeRes=r;const t=curTask();if(!t)return;document.querySelectorAll("#cRes button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.res===r));
+function setCloseRes(r){closeRes=r;const t=curTask();if(!t)return;const ok=r==="Zrobione";
+  $("#cTitle").textContent=ok?"Wykonaj zadanie":"Zamknij bez wykonania";$("#cNote").placeholder=ok?"Co zrobiono? (nie musisz)":"Dlaczego bez wykonania? (nie musisz)";
+  $("#cSwitch").textContent=ok?"✕ Zamknij bez wykonania":"✓ Jednak wykonane";
   const[d,n]=progress(t),mag=items.filter(i=>i.task===t.id&&i.type==="mag"&&i.done).length,w=$("#cWarn");
   w.textContent=r==="Zrobione"?(n&&d<n?`Odhaczono ${d} z ${n} pozycji — możesz zamknąć mimo to.`:"")
     :(mag?`Uwaga: ${mag} ${mag===1?"pozycja z magazynu jest już wydana":"pozycje z magazynu są już wydane"}. Jeśli trzeba to cofnąć, odznacz je przed zamknięciem.`:"");
-  w.hidden=!w.textContent;$("#cGo").textContent=r==="Zrobione"?"Zamknij — wykonane":"Zamknij bez wykonania"}
+  w.hidden=!w.textContent;$("#cGo").textContent=ok?"✓ Wykonane":"Zamknij bez wykonania"}
 $("#dClose").onclick=()=>{const t=curTask(),box=$("#closeBox");if(!t)return;$("#assignBox").hidden=true;if(!box.hidden){box.hidden=true;return}
   setCloseRes("Zrobione");box.hidden=false;box.scrollIntoView({block:"nearest",behavior:"smooth"})};
-$("#cRes").onclick=e=>{const b=e.target.closest("[data-res]");if(b)setCloseRes(b.dataset.res)};
+$("#cSwitch").onclick=()=>setCloseRes(closeRes==="Zrobione"?"Anulowane":"Zrobione");
 $("#cCancel").onclick=()=>{$("#closeBox").hidden=true};
 $("#cGo").onclick=e=>{const t=curTask(),st=closeRes;if(!t)return;
   busy(e.currentTarget,async()=>{try{const j=await api("setStatus",{id:t.id,status:st,note:$("#cNote").value});
     Object.assign(t,j.task);$("#cNote").value="";$("#closeBox").hidden=true;renderTask();renderList();
-    toast(st==="Zrobione"?"Zadanie zamknięte ✓":"Zadanie zamknięte bez wykonania");loadDetail(t.id)}catch(er){toast(er.message,true)}})};
+    toast(st==="Zrobione"?"Zadanie wykonane ✓":"Zadanie zamknięte bez wykonania");loadDetail(t.id)}catch(er){toast(er.message,true)}})};
 function reopenTask(t,btn){const st=progress(t)[0]?"W trakcie":"Nowe";
   busy(btn,async()=>{try{const j=await api("setStatus",{id:t.id,status:st});Object.assign(t,j.task);renderTask();renderList();toast("Zadanie otwarte ponownie");loadDetail(t.id)}catch(er){toast(er.message,true)}})}
 async function setStatus(t,st){const old=t.status;t.status=st;renderTask();renderList();
