@@ -49,7 +49,7 @@ try{matchMedia("(prefers-color-scheme: dark)").addEventListener("change",paintTh
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
 <script>
 /* Wersja aplikacji — przy każdej zmianie podnieś ją razem z CACHE w sw.js. */
-const APP_VER = "16";
+const APP_VER = "17";
 /* ====== USTAWIENIA ====== */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwWiTfDNK5m_Jd6GIONDZTjNj7K7La6FkXbETOHU1IB8cv8dgJFzz_49hYqMYh3teGVjg/exec";  // adres aplikacji internetowej z Apps Script (kończy się na /exec)
 /* ======================== */
@@ -236,8 +236,6 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
   .layout{display:grid;grid-template-columns:420px 1fr;gap:28px;align-items:start}
   #listView{display:block!important;position:sticky;top:110px;max-height:calc(100vh - 120px);overflow:auto;padding-right:4px}
   .side-empty{display:flex;align-items:center;justify-content:center;min-height:50vh;color:var(--muted);border:2px dashed var(--line);border-radius:8px;margin-top:16px}
-  .back{display:none}
-  #setView .back,#formView .back{display:inline-flex}
   .only-narrow{display:none}
   .modal{align-items:center}
   .sheet{border-radius:12px}
@@ -288,7 +286,7 @@ input[type=checkbox]{width:22px;height:22px;padding:0;accent-color:var(--accent)
 
       <!-- Szczegóły zadania -->
       <div id="taskView" hidden>
-        <button class="btn ghost back" data-back>← Lista zadań</button>
+        <button class="btn ghost back" data-back><span class="only-narrow">← Lista zadań</span><span class="only-wide">✕ Wróć do zadań</span></button>
         <div id="dHead"></div>
         <h2>Status</h2>
         <div id="dOpenBox">
