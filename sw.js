@@ -1,7 +1,7 @@
 // Service worker: szybkie uruchamianie i ekran bez sieci.
 // Dane zawsze idą do Google (Apps Script), więc do zapisu potrzebny jest internet.
 // Numer musi być taki sam jak APP_VER w index.html
-const CACHE = "zadania-v17";
+const CACHE = "zadania-v18";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png?v=2", "./icon-512.png?v=2", "./jsQR.js"];
 
 self.addEventListener("install", e => {
